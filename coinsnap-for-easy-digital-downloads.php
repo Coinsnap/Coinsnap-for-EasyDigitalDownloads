@@ -159,14 +159,14 @@ final class CoinsnapEDD {
 
                 if ($storePaymentMethods['code'] === 200) {
                     if($storePaymentMethods['result']['onchain'] && !$storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'bitcoin','calculation');
+                        $checkInvoice = $this->minimumAmount($client,$currency,'bitcoin');
                     }
                     elseif($storePaymentMethods['result']['lightning']){
-                        $checkInvoice = $client->checkPaymentData(0,$currency,'lightning','calculation');
+                        $checkInvoice = $this->minimumAmount($client,$currency,'lightning');
                     }
                 }
             }
-            catch (\Exception $e) {
+            catch (\Throwable $e) {
                 $response = [
                         'result' => false,
                         'message' => __('EasyDigitalDownloads: API connection is not established', 'coinsnap-for-easy-digital-downloads')
@@ -175,11 +175,14 @@ final class CoinsnapEDD {
             }
         }
         else {
-            $checkInvoice = $client->checkPaymentData(0,$currency,'coinsnap','calculation');
+            $checkInvoice = $this->minimumAmount($client,$currency,'coinsnap');
         }
         
         if(isset($checkInvoice) && $checkInvoice['result']){
             $connectionData = __('Min order amount is', 'coinsnap-for-easy-digital-downloads') .' '. $checkInvoice['min_value'].' '.$currency;
+        }
+        elseif(isset($checkInvoice) && self::isRatesError($checkInvoice['error'] ?? '')){
+            $connectionData = __('Exchange rates are not available right now', 'coinsnap-for-easy-digital-downloads');
         }
         else {
             $connectionData = __('No payment method is configured', 'coinsnap-for-easy-digital-downloads');
@@ -219,6 +222,21 @@ final class CoinsnapEDD {
 
             $this->sendJsonResponse($response);
         }      
+    }
+
+    // The minimum amount for the status line. Rates that can't be loaded are reported there, never as a fatal error.
+    private function minimumAmount($client, $currency, string $provider): array {
+        try {
+            return $client->checkPaymentData(0,$currency,$provider,'calculation');
+        }
+        catch (\Throwable $e) {
+            return array('result' => false,'error' => 'ratesLoadingError','min_value' => '');
+        }
+    }
+
+    // Error codes of the exchange rates call (BTCPay only). They are internal and never shown to a customer.
+    private static function isRatesError($error): bool {
+        return in_array($error, array('ratesLoadingError','ratesListError','currenciesError'), true);
     }
 
     private function sendJsonResponse(array $response): void {
@@ -733,6 +751,11 @@ final class CoinsnapEDD {
                     $errorMessage = sprintf( 
                     /* translators: 1: Amount, 2: Currency */
                     __( 'Invoice amount cannot be less than %1$s %2$s', 'coinsnap-for-easy-digital-downloads' ), $checkInvoice['min_value'], strtoupper( $currency ));
+                }
+                elseif(self::isRatesError($checkInvoice['error'])){
+                    // The log keeps the code; the customer gets a readable message.
+                    edd_record_gateway_error('Coinsnap', 'Coinsnap: the exchange rates could not be loaded (' . $checkInvoice['error'] . ')', $payment_id);
+                    $errorMessage = __('The payment could not be started. Please try again later.', 'coinsnap-for-easy-digital-downloads');
                 }
                 else {
                     $errorMessage = $checkInvoice['error'];
