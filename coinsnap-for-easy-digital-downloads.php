@@ -34,6 +34,7 @@ require_once(dirname(__FILE__) . "/includes/Signature.php");
 require_once(dirname(__FILE__) . "/includes/InvoiceDecision.php");
 require_once(dirname(__FILE__) . "/includes/WebhookHandler.php");
 require_once(dirname(__FILE__) . "/includes/BtcpayKey.php");
+require_once(dirname(__FILE__) . "/includes/ApiError.php");
 use Coinsnap\Client\Webhook;
 
 final class CoinsnapEDD {
@@ -214,14 +215,38 @@ final class CoinsnapEDD {
 
                 $webhook = $this->registerWebhook( $this->getApiUrl(), $this->getApiKey(), $this->getStoreId());
                 $response['result'] = (bool)$webhook;
-                $response['message'] = $webhook ? $_message_connected.' ('.$connectionData.')' : $_message_disconnected.' (Webhook)';
+                // The API's reason for refusing the webhook, e.g. "Webhook URL must be a valid HTTPS URL."
+                $response['message'] = $webhook ? $_message_connected.' ('.$connectionData.')' : $_message_disconnected.' (Webhook'.($this->webhookError !== '' ? ': '.esc_html($this->webhookError) : '').')';
             }
-            catch (\Exception $e) {
-                $response['message'] =  __('EasyDigitalDownloads: API connection is not established', 'coinsnap-for-easy-digital-downloads');
+            catch (\Throwable $e) {
+                edd_record_gateway_error('Coinsnap', 'Coinsnap: the connection check failed (' . \CoinsnapEDD\ApiError::forLog($e) . ')');
+                $response['message'] =  __('EasyDigitalDownloads: API connection is not established', 'coinsnap-for-easy-digital-downloads').': '.esc_html(self::connectionProblem($e));
             }
 
             $this->sendJsonResponse($response);
         }      
+    }
+
+    // Why the payment server could not be asked, for the admin's status line only. Customers never get this.
+    private static function connectionProblem(\Throwable $e): string {
+        $status = \CoinsnapEDD\ApiError::status($e);
+        $reason = \CoinsnapEDD\ApiError::reason($e);
+        if ($status === 401 || $status === 403) {
+            $problem = __('the API key or the Store ID was refused. Check both in the settings', 'coinsnap-for-easy-digital-downloads');
+        }
+        elseif ($status === 400 || $status === 404) {
+            $problem = __('the store was not found. Check the Store ID', 'coinsnap-for-easy-digital-downloads');
+        }
+        elseif ($status === 429) {
+            $problem = __('too many requests. Please try again in a minute', 'coinsnap-for-easy-digital-downloads');
+        }
+        elseif ($status === 0) {
+            return __('the payment server could not be reached. Check the server URL and that this site can make outgoing HTTPS requests', 'coinsnap-for-easy-digital-downloads');
+        }
+        else {
+            $problem = __('the payment server answered with an error', 'coinsnap-for-easy-digital-downloads');
+        }
+        return $problem.' (HTTP '.$status.($reason !== '' ? ': '.$reason : '').')';
     }
 
     // The minimum amount for the status line. Rates that can't be loaded are reported there, never as a fatal error.
@@ -723,10 +748,11 @@ final class CoinsnapEDD {
                     )->getData();
                 } catch (\Throwable $e) {
                     $invoiceData = [];
+                    $invoiceError = \CoinsnapEDD\ApiError::forLog($e);
                 }
 
                 if (empty($invoiceData['checkoutLink']) || empty($invoiceData['id'])) {
-                    edd_record_gateway_error('Coinsnap', 'Coinsnap: invoice creation failed', $payment_id);
+                    edd_record_gateway_error('Coinsnap', 'Coinsnap: invoice creation failed' . (isset($invoiceError) ? ' (' . $invoiceError . ')' : ''), $payment_id);
                     $checkoutError(__('The payment could not be started. Please try again later.', 'coinsnap-for-easy-digital-downloads'));
                     return;
                 }
@@ -910,6 +936,13 @@ final class CoinsnapEDD {
                     throw $e;
                 }
             }
+            // The server no longer has this store's webhook, so no payment could be confirmed with the stored
+            // secret. Forget it: checkout then refuses to start until the webhook is connected again, and
+            // the settings and checkout agree. A record of another provider or store is left alone.
+            if (!isset($stored['store']) || $stored['store'] === $this->webhookStoreKey($storeId)) {
+                delete_option('edd_settings_coinsnap_webhook');
+                edd_record_gateway_error('Coinsnap', 'Coinsnap: the stored webhook no longer exists on the payment server; it has to be registered again');
+            }
         }
         // Remove webhooks of ours whose secret this site does not hold.
         foreach ($whClient->getWebhooks($storeId) as $webhook) {
@@ -925,13 +958,22 @@ final class CoinsnapEDD {
     }
 
     public function registerWebhook(string $apiUrl, $apiKey, $storeId): bool {
+        $this->webhookError = '';
         try {
             $whClient = new Webhook($apiUrl, $apiKey);
             $webhook_events = ($this->get_payment_provider() === 'btcpay')? self::BTCPAY_WEBHOOK_EVENTS : self::COINSNAP_WEBHOOK_EVENTS;
             $webhook = $whClient->createWebhook($storeId, $this->get_webhook_url(), $webhook_events, null)->getData();
         }
         catch (\Throwable $e) {
-            edd_record_gateway_error('Coinsnap', sprintf('Coinsnap: the webhook could not be registered (status %d)', (int) $e->getCode()));
+            edd_record_gateway_error('Coinsnap', 'Coinsnap: the webhook could not be registered (' . \CoinsnapEDD\ApiError::forLog($e) . ')');
+            $status = \CoinsnapEDD\ApiError::status($e);
+            $reason = \CoinsnapEDD\ApiError::reason($e);
+            if ($reason !== '') {
+                $this->webhookError = $reason . ' (HTTP ' . $status . ')';
+            }
+            else {
+                $this->webhookError = ($status > 0) ? 'HTTP ' . $status : __('the payment server could not be reached', 'coinsnap-for-easy-digital-downloads');
+            }
             return false;
         }
         if (empty($webhook['id']) || empty($webhook['secret'])) {
@@ -940,6 +982,9 @@ final class CoinsnapEDD {
         update_option('edd_settings_coinsnap_webhook', ['id' => $webhook['id'], 'secret' => $webhook['secret'], 'url' => $webhook['url'] ?? $this->get_webhook_url(), 'store' => $this->webhookStoreKey($storeId)], false);
         return true;
     }
+
+    /** Why registerWebhook() last failed, for the admin's status line (plain text, escape on output); '' if unknown. */
+    private $webhookError = '';
 
     private function webhookStoreKey(string $storeId): string {
         return $this->get_payment_provider() . ':' . $storeId;
