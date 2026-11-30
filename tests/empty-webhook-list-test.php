@@ -26,6 +26,7 @@ function get_plugins() { return []; }
 function get_option($k, $d = false) { return $GLOBALS['opts'][$k] ?? $d; }
 function add_option($k, $v, $x = '', $a = null) { $GLOBALS['opts'][$k] = $v; return true; }
 function update_option($k, $v, $a = null) { $GLOBALS['opts'][$k] = $v; return true; }
+function delete_option($k) { unset($GLOBALS['opts'][$k]); return true; }
 function edd_get_option($k, $d = '') { return $GLOBALS['edd'][$k] ?? $d; }
 function edd_get_currency() { return 'EUR'; }
 function edd_get_success_page_uri() { return 'https://shop.example/success'; }
