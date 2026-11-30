@@ -240,8 +240,12 @@ final class CoinsnapEDD {
         elseif ($status === 429) {
             $problem = __('too many requests. Please try again in a minute', 'coinsnap-for-easy-digital-downloads');
         }
-        elseif ($status === 0) {
+        elseif ($e instanceof \Coinsnap\Exception\ConnectException) {
             return __('the payment server could not be reached. Check the server URL and that this site can make outgoing HTTPS requests', 'coinsnap-for-easy-digital-downloads');
+        }
+        elseif ($status === 0) {
+            // Neither an HTTP error nor a failed connection. The log names the error.
+            return __('an unexpected error occurred. See the PHP error log', 'coinsnap-for-easy-digital-downloads');
         }
         else {
             $problem = __('the payment server answered with an error', 'coinsnap-for-easy-digital-downloads');

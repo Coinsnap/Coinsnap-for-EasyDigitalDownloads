@@ -40,6 +40,7 @@ class ApiError
     public static function forLog(\Throwable $e): string
     {
         $reason = self::reason($e);
-        return 'status ' . self::status($e) . ($reason !== '' ? ': ' . $reason : '');
+        // The class name tells a failed connection from an error in the answer; it holds no data.
+        return 'status ' . self::status($e) . ($reason !== '' ? ': ' . $reason : '') . ', ' . get_class($e);
     }
 }

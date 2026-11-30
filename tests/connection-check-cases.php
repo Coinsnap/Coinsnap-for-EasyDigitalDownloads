@@ -32,12 +32,13 @@ $reasons = [
     'too many requests (429)' => [[429, ['message' => 'Too many requests']], 'too many requests', 'HTTP 429'],
     'server error (500)' => [[500, ['error' => 'An error occurred.']], 'answered with an error', 'HTTP 500'],
     'server not reachable' => ['timeout', 'could not be reached', ''],
+    'answer that is not a store' => [[200, 'not a store'], 'an unexpected error occurred', ''],
 ];
 foreach ($reasons as $label => [$store, $expected, $detail]) {
     [$json, $raw, $state] = run_case(['store' => $store]);
     $message = (string) ($json['message'] ?? '');
     ok(($json['result'] ?? null) === false && strpos($message, 'EasyDigitalDownloads: API connection is not established: ') === 0 && strpos($message, $expected) !== false && ($detail === '' || strpos($message, $detail) !== false), "status, $label: says \"$expected\"");
-    ok(strpos(implode("\n", $state['log'] ?? []), 'the connection check failed (status ' . (is_array($store) ? $store[0] : 0)) !== false, "$label: logged with the HTTP status");
+    ok(strpos(implode("\n", $state['log'] ?? []), 'the connection check failed (status ' . ((is_array($store) && $store[0] !== 200) ? $store[0] : 0)) !== false, "$label: logged with the HTTP status");
     ok(strpos($raw, 'KEY1') === false && strpos($raw, 'STORE1') === false, "$label: no API key or store ID in the answer or the log");
 }
 
