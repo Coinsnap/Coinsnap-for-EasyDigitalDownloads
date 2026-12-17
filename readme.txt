@@ -4,7 +4,7 @@ Tags: bitcoin, lightning, easy digital downloads, digital products, btcpay
 Requires at least: 5.2
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 License: GPL2
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -226,6 +226,10 @@ Coinsnap charges a 1% transaction fee.
 10. Successful Easy Digital Downloads payment
 
 == Changelog ==
+
+= 1.4.2 :: 2026-12-17 =
+* Update: Invoices carry the plugin name and the WordPress version, so payments are easier to match in Coinsnap or BTCPay Server.
+* Fix: Issues reported by the WordPress Plugin Check are resolved.
 
 = 1.4.1 :: 2026-12-01 =
 * Fix: A new Coinsnap store that has no webhook yet can be connected. Before, the settings showed "API connection is not established" and the webhook was never registered.
