@@ -9,7 +9,6 @@
  * Text Domain:     coinsnap-for-easy-digital-downloads
  * Domain Path:     /languages
  * Requires PHP:    7.4
- * Tested up to:    6.9
  * Requires at least: 5.2
  * EDD tested up to: 3.6.5
  * EDD Pro tested up to: 3.6.6.1

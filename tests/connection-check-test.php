@@ -41,6 +41,8 @@ class Easy_Digital_Downloads {}
 class CheckoutStopped extends \RuntimeException {}
 class T_WP_Error { public function get_error_message() { return 'cURL error 28: Operation timed out'; } public function get_error_code() { return 'http_request_failed'; } }
 
+// The library reads the host with wp_parse_url() (Plugin Check asks for it instead of parse_url()).
+if (!function_exists('wp_parse_url')) { function wp_parse_url($url, $component = -1) { return parse_url($url, $component); } }
 function add_action(...$a) {}
 function add_filter(...$a) {}
 function is_admin() { return true; }
