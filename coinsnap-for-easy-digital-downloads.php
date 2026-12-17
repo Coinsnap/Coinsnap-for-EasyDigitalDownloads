@@ -892,6 +892,8 @@ final class CoinsnapEDD {
             'taxTotal' => $tax > 0 ? $tax : null,
             'platform' => 'easydigitaldownloads',
             'pluginVersion' => COINSNAPEDD_PLUGIN_VERSION,
+            'plugin' => 'coinsnap-for-easy-digital-downloads',
+            'wpVersion' => get_bloginfo('version'),
             'language' => function_exists('determine_locale') ? determine_locale() : get_locale(),
         ]);
     }
